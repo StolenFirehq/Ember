@@ -1,1 +1,11 @@
-<Parameters/>
+<?xml version="1.0" encoding="UTF-8"?>
+<Parameters preset="Bass Coal">
+  <PARAM id="input" value="0.0"/>
+  <PARAM id="heat" value="45.0"/>
+  <PARAM id="mode" value="1"/>
+  <PARAM id="tone" value="-35.0"/>
+  <PARAM id="mix" value="100.0"/>
+  <PARAM id="output" value="0.0"/>
+  <PARAM id="autoGain" value="1"/>
+  <PARAM id="quality" value="2"/>
+</Parameters>

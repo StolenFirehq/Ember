@@ -13,7 +13,7 @@ endif()
 
 juce_add_plugin(Ember
     COMPANY_NAME "Stolen Fire"
-    COMPANY_WEBSITE "https://github.com/stolen-fire"
+    COMPANY_WEBSITE "https://github.com/StolenFirehq"
     BUNDLE_ID com.stolenfire.ember
     PLUGIN_MANUFACTURER_CODE Stfr
     PLUGIN_CODE Embr
@@ -47,7 +47,8 @@ set_target_properties(EmberPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 target_sources(Ember PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/EmberVisualizer.cpp)
 
 target_compile_definitions(Ember PUBLIC
     JUCE_DISPLAY_SPLASH_SCREEN=0

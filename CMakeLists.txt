@@ -18,8 +18,8 @@ FetchContent_MakeAvailable(JUCE)
 
 FetchContent_Declare(clap-juce-extensions
     GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
-    GIT_TAG main
-    GIT_SHALLOW ON)
+    GIT_TAG 1a1f724153f7fe9960804b045d8d708f3eb29ac3
+    GIT_SHALLOW OFF)
 FetchContent_MakeAvailable(clap-juce-extensions)
 
 option(STOLENFIRE_BUILD_TESTS "Build Catch2 tests" ON)

@@ -1,1 +1,11 @@
-<Parameters/>
+<?xml version="1.0" encoding="UTF-8"?>
+<Parameters preset="Wildfire">
+  <PARAM id="input" value="6.0"/>
+  <PARAM id="heat" value="100.0"/>
+  <PARAM id="mode" value="2"/>
+  <PARAM id="tone" value="20.0"/>
+  <PARAM id="mix" value="100.0"/>
+  <PARAM id="output" value="-6.0"/>
+  <PARAM id="autoGain" value="1"/>
+  <PARAM id="quality" value="3"/>
+</Parameters>

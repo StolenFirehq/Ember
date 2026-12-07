@@ -17,33 +17,55 @@ Copy everything below the line into Claude Code.
   > Every Stolen Fire plugin is free, open source, and designed with the same care as a premium product.
   > Take the fire. Make something.
 
-## 2. The vibe (brand design system)
+## 2. The vibe: abstract shape language
 
 Inspired by the clarity of Valhalla, the boldness of Unfiltered Audio, the living modulation visuals of Cableguys and the coherent minimalism of Sinevibes. The brand stays original and copies none of them.
 
-- **Dark and minimal:** near-black backgrounds, lots of space, no skeuomorphic gear.
-- **One fire colour per plugin:** each plugin has its own accent gradient. The whole lineup looks like a family of flames.
-- **The sound is visible:** every plugin has a large, animated, central visualizer that glows like embers. This is the "wow" moment.
-- **Fire names:** every plugin is a fragment of the stolen fire.
-  - Ember (saturator)
-  - Flint (compressor)
-  - Smoke (reverb)
-  - Afterglow (delay)
-  - Spark (transient shaper)
-  - Ash (lo-fi)
-  - Wildfire (glitch)
-- **Brand palette:**
-  - Background `#0B0B0E`
-  - Panel `#16161C`
-  - Lines and inactive elements `#2A2A33`
-  - Text `#EDEAE4`
-  - Secondary text `#8C8A93`
-- **EMBER accent gradient:** `#FF4D1A` → `#FFB23F`, with a glow at 25% opacity.
-- **Fonts (OFL, embed as BinaryData):**
-  - *Space Grotesk* for titles
-  - *Inter* for labels
-  - *JetBrains Mono* for values
-- **Logo:** the word "STOLEN FIRE" set in Space Grotesk, with a small flame glyph drawn in code.
+The whole brand is built from **three abstract shapes**. No illustrations, no objects, no literal flames.
+
+| Shape | Meaning | Use |
+|---|---|---|
+| **Triangle ▲** | Fire (the old alchemical symbol for fire) | Energy, heat, aggressive modes |
+| **Circle ●** | Sound, cycles, the waveform | Smooth, warm, clean modes |
+| **Line ─** | Time, signal flow | Connections, meters, delays |
+
+**Rules:**
+- Flat geometric shapes only: thin strokes (1.5–2 px at 1x) and solid fills. No gradients except on the accent shape.
+- Shapes move and morph to show what the audio is doing. **The shape is the visualizer.**
+- Never use an outline and a fill on the same element. Use one or the other.
+- Lots of negative space and a strict 8 px grid.
+
+### Logo: "the stolen fragment"
+- An upward **equilateral triangle** (fire), drawn as an outline, with its **top tip cut off and lifted away**. The small detached triangle floats slightly above and to the right, solid and filled with the fire gradient.
+- It means the piece of fire that was taken and given away.
+- The wordmark "STOLEN FIRE" sits in Space Grotesk Medium, all caps, with wide letter-spacing (+12%), to the right of or under the mark.
+- Variants:
+  - mark only (app icons and favicon)
+  - horizontal lockup
+  - one-colour white
+  - one-colour black
+- The mark must stay readable at 16 px.
+
+### Plugin glyphs
+Every plugin gets its own glyph, built only from triangle, circle and line, in the same stroke weight as the logo. The shared stolen-fragment triangle (the small detached tip) appears in every glyph, so they feel like one family.
+- **Ember:** a circle with the small fragment triangle sitting inside it, slightly off-centre, like a hot core.
+- **Flint:** two triangles pressing toward each other (compression).
+- **Smoke:** three overlapping circles fading in opacity (diffusion).
+- **Afterglow:** a circle followed by repeating smaller circles along a line (echoes).
+- **Spark:** a short line ending in a tiny triangle burst (transient).
+
+### Colour
+- Background `#0B0B0E`
+- Panel `#16161C`
+- Lines and inactive elements `#2A2A33`
+- Text `#EDEAE4`
+- Secondary text `#8C8A93`
+- **Each plugin owns one accent gradient.** Only the "active" shape gets it. EMBER: `#FF4D1A` → `#FFB23F`.
+
+### Type (OFL, embed as BinaryData)
+- *Space Grotesk* for titles
+- *Inter* for labels
+- *JetBrains Mono* for values
 
 ## 3. Plugin #1: EMBER (Saturator)
 
@@ -94,36 +116,55 @@ Input → tilt pre-emphasis → oversampled waveshaper (Heat mode) → tilt de-e
   - **Guitar Blaze**
   - **Wildfire** (extreme)
 
-### UI (simple, dark, one wow element)
+### UI: abstract, dark, one wow element
 - Window size 720 × 420, resizable with a fixed aspect ratio, HiDPI-sharp.
-- **Top bar:** "EMBER" on the left (with the accent gradient), the preset browser in the centre, and the small "STOLEN FIRE" logo on the right.
-- **Centre, the wow element:** a large animated visualizer.
-  - The live output waveform flows from left to right and glows in the ember gradient. It gets brighter and "hotter" as Heat goes up, with a few small spark particles at high Heat.
-  - Overlay the waveshaper's transfer curve as a thin line.
-  - Target 60 fps with a cheap repaint: no allocations in the paint loop. Add a setting to turn off animations.
-- **Bottom row:**
-  - one big **Heat** knob
-  - a 3-segment **Glow / Burn / Blaze** switch
-  - small knobs for **Input**, **Tone**, **Mix** and **Output**
-  - **Auto Gain** and **Quality** toggles
-  - slim in/out meters
-- Draw everything in code (`StolenFireLookAndFeel`), with no images needed for controls.
-  - Knobs: flat dark discs with a thin gradient arc and a value readout in JetBrains Mono.
-  - Hover and active states use a soft glow.
-- Contrast: labels must meet WCAG AA.
+- **Top bar:**
+  - left: the Ember glyph followed by "EMBER"
+  - centre: the preset browser
+  - right: the small Stolen Fire logo mark
+
+#### Centre: the "Heat Shape" visualizer (the wow element)
+- A large **circle** drawn as a polar plot of the output signal: a 360° ring whose radius follows the signal over one cycle window.
+- With a clean signal (Heat at 0), the shape is a smooth, calm circle.
+- As **Heat rises**, saturation flattens the peaks, so the shape gets **squarer and more angular**. At full Blaze it pushes toward a **triangle-like, jagged form**. You literally see the circle (sound) turning into the triangle (fire).
+- The stroke colour moves through the Ember gradient as Heat increases, with a soft glow. Inactive history fades out as 2–3 faint trailing outlines.
+- Behind it, draw a thin static reference circle in `#2A2A33`.
+- Target 60 fps with no allocations in paint. Add an "animations off" option.
+
+#### Bottom row
+- **Heat knob (large):** a thin circular track in `#2A2A33` with a gradient value arc. The pointer is a small solid triangle riding on the arc. The value sits in the centre in JetBrains Mono.
+- **Mode switch:** 3 shape buttons that literally show their sound.
+  - **Glow** = circle ● (soft)
+  - **Burn** = rounded square ◼ (tape)
+  - **Blaze** = triangle ▲ (hard)
+
+  Inactive buttons show an outline. The active one is filled with the gradient.
+- **Small knobs** for Input, Tone, Mix and Output, in the same style without the glow.
+- **Auto Gain and Quality:** small pill toggles.
+- **Meters:** two thin vertical lines that fill upward, with a tiny triangle marking the peak hold.
+
+#### Motion
+- Every state change animates over 120–180 ms with an ease-out curve.
+- Hover makes the stroke slightly brighter.
+
+#### Code
+- Draw everything in code (`StolenFireLookAndFeel` plus a `ShapeVisualizer` base class in `/shared/StolenFireUI`), so future plugins reuse the same shape language. **No image files in the UI.**
+- Labels must meet WCAG AA contrast.
 
 ### Deliverables
 1. A project that builds with `cmake -B build && cmake --build build`.
 2. A README with the manifesto, screenshots, install instructions for each OS, and the GPLv3 licence.
 3. CONTRIBUTING.md and a CHANGELOG.
 4. A short report on the DSP choices (shaper formulas per mode, oversampling, auto-gain).
+5. Brand assets as SVG in `/branding/`: the logo mark, the horizontal lockup, white and black versions, and the Ember glyph, all built from the descriptions in section 2.
 
 Work step by step:
 1. Scaffold the project and CI.
 2. Write the DSP and its tests.
 3. Build the UI and visualizer.
 4. Add the presets.
-5. Write the README.
+5. Make the SVG brand assets.
+6. Write the README.
 
 Build and run the tests after each step.
 
@@ -131,16 +172,18 @@ Build and run the tests after each step.
 
 ## Image prompts (optional, for the website, GitHub banner and social posts)
 
-The plugin UI needs no images. These are only for marketing.
+The plugin UI and logo are drawn in code or vector. These prompts are only for marketing visuals in the same abstract language.
 
 **Style line (add to each):**
-> minimal dark design, near-black background, glowing orange-to-gold fire gradient, clean modern, high contrast, no text
+> abstract geometric composition, only triangles, circles and thin lines, flat shapes, near-black background, single glowing orange-to-gold gradient accent, lots of negative space, Swiss minimal design, no text, no objects, no people
 
 1. **GitHub / website banner (2400 × 800):**
-   > A single glowing ember floating in darkness, thin flowing sound waves of light coming out of it like smoke, a few tiny sparks, [style line]
+   > A large thin outlined circle slowly deforming into a triangle from left to right, with a small solid glowing triangle fragment floating above it, [style line]
 
-2. **EMBER icon (1024 × 1024):**
-   > A simple geometric flame shape made of one continuous glowing waveform line, centred, [style line]
+2. **Brand visual (2000 × 2000):**
+   > An outlined upward triangle with its top tip detached and floating away, the floating fragment glowing, centred, [style line]
 
-3. **Brand visual (2000 × 2000):**
-   > A hand reaching up and catching a small flame of light that turns into a sound wave, silhouette, minimal, [style line]
+3. **Lineup poster (2000 × 2000):**
+   > A grid of five abstract glyphs made from circles, triangles and lines, each with one small glowing triangle fragment, evenly spaced, [style line]
+
+Tip: for the real logo, ask Claude Code to write it as an **SVG** (`/branding/logo.svg`, plus variants) from the logo description in section 2, rather than generating it as an image. That keeps it sharp and editable.
