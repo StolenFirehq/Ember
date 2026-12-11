@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oddly — crush</title>
+<meta name="claude:search" content="Interactive prototype of a lo-fi drive and bitcrusher audio plugin interface. Turn the drive and tone knobs, slide the mix fader, toggle bypass, and play a built-in demo loop that runs through a real crush chain. A warm cream hardware faceplate with film grain, a morphing black ink blob as the visualizer, and minimalist lowercase type. Similar to a VST effect plugin UI mockup.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Tokens from DESIGN.md */
+  :root {
+    --surface: #E4DFD5;
+    --surface-top: #E8E3DA;
+    --surface-bot: #DDD6CA;
+    --ink: #141414;
+    --ink-soft: #3A3733;
+    --hairline: rgba(20, 20, 20, 0.14);
+    --frame: #C9C1B4;
+    --knob-hi: #E9E5DD;
+    --knob-lo: #D8D2C7;
+    --sans: "DM Sans", "Manrope", "Space Grotesk", ui-rounded, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --grain-size: 128px;   /* set from JS so one noise texel = one device pixel */
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #2a2826;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    font-family: var(--sans);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none; -webkit-user-select: none;
+  }
+  #stage { position: relative; flex: none; }
+
+  /* ---- faceplate (560 x 420 design px, scaled by JS) ---- */
+  .plugin {
+    position: absolute; left: 0; top: 0;
+    width: 560px; height: 420px;
+    transform-origin: 0 0;
+    border-radius: 16px;
+    background: linear-gradient(180deg, var(--surface-top), var(--surface-bot));
+    box-shadow:
+      inset 0 0 0 1px var(--frame),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 10px 28px rgba(0, 0, 0, 0.35);
+  }
+  .grain {
+    position: absolute; inset: 0; border-radius: 16px;
+    pointer-events: none;
+    background-size: var(--grain-size) var(--grain-size);
+    image-rendering: pixelated;
+    z-index: 50;
+  }
+  .abs { position: absolute; }
+  .dim { transition: opacity 220ms ease; }
+  .plugin.bypassed .dim { opacity: 0.45; }
+
+  /* header */
+  .brand { left: 28px; top: 19px; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .wordmark { font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+  .brand .wordmark { font-size: 24px; }
+  .brand .product { font-size: 18px; font-weight: 400; line-height: 1; }
+
+  .icon {
+    position: absolute; top: 26px; width: 16px; height: 16px;
+    padding: 0; margin: 0; border: 0; background: none; cursor: pointer;
+    color: var(--ink); opacity: 0.85;
+    transition: opacity 120ms ease, transform 120ms ease;
+    border-radius: 3px;
+  }
+  .icon:hover, .icon[aria-expanded="true"] { opacity: 1; }
+  .icon:active { transform: scale(0.92); }
+  .icon svg { display: block; width: 16px; height: 16px; overflow: visible; }
+  .icon:focus-visible, .ctl:focus-visible, .dot:focus-visible, .menu button:focus-visible {
+    outline: 1.5px solid var(--ink); outline-offset: 3px;
+  }
+  #btn-power   { left: 440px; }
+  #btn-menu    { left: 478px; }
+  #btn-window  { left: 516px; }
+  #btn-power .on-mark { transition: opacity 160ms; }
+  .plugin.bypassed #btn-power .on-mark { opacity: 0.35; }
+
+  /* knobs */
+  .ctl { outline: none; cursor: ns-resize; touch-action: none; }
+  .knob { border-radius: 50%; }
+  .knob .shadow { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.25); }
+  .knob svg { position: absolute; inset: 0; overflow: visible; }
+  .knob .rim { stroke: var(--ink); stroke-opacity: 0.9; transition: stroke-opacity 120ms; }
+  .knob:hover .rim, .knob.active .rim { stroke-opacity: 1; }
+  .label {
+    width: 120px; margin-left: -60px; text-align: center;
+    font-size: 15px; font-weight: 500; line-height: 18px;
+  }
+  .readout {
+    width: 80px; margin-left: -40px; text-align: center;
+    font: 11px/14px var(--mono); color: var(--ink-soft);
+    opacity: 0; transition: opacity 180ms ease; pointer-events: none;
+  }
+  .readout.show { opacity: 1; }
+
+  /* mix fader */
+  .fader { left: 490px; top: 88px; width: 36px; height: 234px; cursor: pointer; }
+  .fader .track {
+    position: absolute; left: 17.25px; top: 16px; width: 1.5px; height: 202px;
+    background: var(--ink); border-radius: 1px;
+  }
+  .fader .thumb {
+    position: absolute; left: 7px; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%;
+    background: radial-gradient(circle at 34% 28%, #45423e 0%, #1c1b1a 45%, #141414 70%);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22);
+    transition: transform 120ms ease;
+    cursor: grab;
+  }
+  .fader:hover .thumb { box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3); }
+  .fader.active .thumb { transform: scale(1.08); cursor: grabbing; }
+
+  /* blob canvas (pointer-events off; clicks are hit-tested against the path) */
+  #blob { left: 140px; top: 36px; width: 370px; height: 336px; pointer-events: none; }
+
+  /* footer */
+  .hairline { left: 0; top: 371.5px; width: 560px; height: 1px; background: var(--hairline); }
+  .dot {
+    left: 29px; top: 393px; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--ink); padding: 0; border: 0; cursor: pointer;
+  }
+  .dot::before { content: ""; position: absolute; inset: -6px; } /* larger hit area */
+  .version { left: 46px; top: 389px; font: 11px/14px var(--mono); color: var(--ink-soft); white-space: nowrap; }
+  .foot-mark { right: 28px; top: 386px; font-size: 20px; }
+
+  /* menu dropdown */
+  .menu {
+    position: absolute; right: 28px; top: 50px; z-index: 60;
+    min-width: 168px; padding: 5px;
+    background: var(--knob-hi);
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px var(--frame), 0 6px 18px rgba(0, 0, 0, 0.18);
+    opacity: 0; transform: translateY(-4px); pointer-events: none;
+    transition: opacity 140ms ease, transform 140ms ease;
+  }
+  .menu.open { opacity: 1; transform: none; pointer-events: auto; }
+  .menu button {
+    display: flex; justify-content: space-between; width: 100%;
+    padding: 6px 9px; border: 0; border-radius: 5px; background: none;
+    font: 13px/16px var(--sans); color: var(--ink); text-align: left; cursor: pointer;
+  }
+  .menu button:hover, .menu button:focus-visible { background: rgba(20, 20, 20, 0.07); }
+  .menu .state { font-family: var(--mono); font-size: 11px; color: var(--ink-soft); }
+  .menu hr { border: 0; height: 1px; background: var(--hairline); margin: 4px 6px; }
+  .menu .about { padding: 2px 9px 6px; font: 11px/15px var(--mono); color: var(--ink-soft); display: none; }
+  .menu .about.show { display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="plugin" id="plugin">
+    <!-- header -->
+    <div class="abs brand dim"><span class="wordmark">oddly</span><span class="product">— crush</span></div>
+
+    <button class="icon" id="btn-power" aria-label="bypass" aria-pressed="false" title="bypass">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <path d="M5.1 3.6 A6 6 0 1 0 10.9 3.6"/>
+        <path class="on-mark" d="M8 1.6 V7"/>
+      </svg>
+    </button>
+    <button class="icon dim" id="btn-menu" aria-label="menu" aria-haspopup="true" aria-expanded="false" title="menu">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <path d="M2 5.5 H14 M2 10.5 H14"/>
+      </svg>
+    </button>
+    <button class="icon dim" id="btn-window" aria-label="toggle size" aria-pressed="false" title="size 1x / 1.5x">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+        <rect x="1.8" y="1.8" width="12.4" height="12.4" rx="0.6"/>
+        <rect x="8.6" y="4.2" width="3.2" height="3.2" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
+
+    <div class="menu" id="menu" role="menu" aria-label="options">
+      <button role="menuitem" data-act="demo">play demo<span class="state" id="st-demo">off</span></button>
+      <button role="menuitem" data-act="reset">reset all</button>
+      <button role="menuitem" data-act="anim">animations<span class="state" id="st-anim">on</span></button>
+      <hr>
+      <button role="menuitem" data-act="about">about crush v1.0.0</button>
+      <div class="about" id="about">lo-fi drive / bitcrusher<br>by oddly</div>
+    </div>
+
+    <!-- blob -->
+    <canvas class="abs dim" id="blob"></canvas>
+
+    <!-- drive -->
+    <div class="abs knob ctl dim" id="drive" role="slider" tabindex="0" aria-label="drive"
+         aria-valuemin="0" aria-valuemax="100" style="left:50px;top:98px;width:108px;height:108px"></div>
+    <div class="abs label dim" style="left:104px;top:218px">drive</div>
+    <div class="abs readout" id="ro-drive" style="left:104px;top:238px"></div>
+
+    <!-- tone -->
+    <div class="abs knob ctl dim" id="tone" role="slider" tabindex="0" aria-label="tone"
+         aria-valuemin="0" aria-valuemax="100" style="left:79px;top:269px;width:50px;height:50px"></div>
+    <div class="abs label dim" style="left:104px;top:330px">tone</div>
+    <div class="abs readout" id="ro-tone" style="left:104px;top:349px"></div>
+
+    <!-- mix -->
+    <div class="abs fader ctl dim" id="mix" role="slider" tabindex="0" aria-label="mix" aria-orientation="vertical"
+         aria-valuemin="0" aria-valuemax="100">
+      <div class="track"></div>
+      <div class="thumb"></div>
+    </div>
+    <div class="abs label dim" style="left:508px;top:322px">mix</div>
+    <div class="abs readout" id="ro-mix" style="left:508px;top:341px"></div>
+
+    <!-- footer -->
+    <div class="abs hairline dim"></div>
+    <button class="abs dot dim" id="dot" aria-label="play demo" title="play demo"></button>
+    <div class="abs version dim">crush v1.0.0</div>
+    <div class="abs wordmark foot-mark dim">oddly</div>
+
+    <div class="grain" id="grain"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ===================================================================
+   Shared constants (keep in sync with DESIGN.md)
+   =================================================================== */
+const W = 560, H = 420;
+const REGION = { x: 184, y: 68, w: 286, h: 288 };            // blob region
+const BLOB_POINTS = [                                          // normalised, clockwise from top-left lobe
+  [0.012, 0.035], [0.175, 0.015], [0.295, 0.224], [0.426, 0.134], [0.554, 0.007],
+  [0.757, 0.022], [0.919, 0.138], [1.002, 0.298], [1.002, 0.550], [0.914, 0.626],
+  [0.701, 0.655], [0.503, 0.747], [0.308, 0.920], [0.189, 0.882], [0.243, 0.673],
+  [0.269, 0.511], [0.203, 0.420], [-0.008, 0.464], [-0.054, 0.230],
+];
+const CANVAS_BOX = { x: 140, y: 36, w: 370, h: 336 };          // matches #blob CSS
+const DEFAULTS = { drive: 0.35, tone: 0.5, mix: 1.0 };
+
+const params = { ...DEFAULTS, bypass: false };
+const ui = { animations: true, sizeMode: 1, scale: 1, dpr: 1 };
+const $ = (id) => document.getElementById(id);
+const plugin = $("plugin");
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+/* ===================================================================
+   Layout: scale the 560x420 faceplate to fit the viewport
+   =================================================================== */
+function layout() {
+  const fit = Math.min((innerWidth * 0.92) / W, (innerHeight * 0.92) / H);
+  // 1x / 1.5x size toggle, never larger than the viewport allows
+  ui.scale = Math.max(0.5, Math.min(fit, ui.sizeMode));
+  ui.dpr = window.devicePixelRatio || 1;
+  const stage = $("stage");
+  stage.style.width = W * ui.scale + "px";
+  stage.style.height = H * ui.scale + "px";
+  plugin.style.transform = `scale(${ui.scale})`;
+  // grain tile: one texel per device pixel
+  document.documentElement.style.setProperty("--grain-size", (GRAIN_TILE / (ui.scale * ui.dpr)) + "px");
+  blob.resize();
+}
+
+/* ===================================================================
+   Grain: generated once into offscreen canvases
+   =================================================================== */
+const GRAIN_TILE = 256;
+function makeNoise(size, fill) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  const img = g.createImageData(size, size);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) fill(d, i);
+  g.putImageData(img, 0, 0);
+  return c;
+}
+// Surface: fine mono noise ~5% alpha + sparse 1-px speckles (~0.15%)
+const surfaceGrain = makeNoise(GRAIN_TILE, (d, i) => {
+  const r = Math.random();
+  if (r < 0.0015) {                       // sparse speckle
+    const light = Math.random() < 0.5;
+    d[i] = d[i + 1] = d[i + 2] = light ? 245 : 30;
+    d[i + 3] = light ? 110 : 70;
+  } else {
+    const v = Math.random() < 0.5 ? 0 : 255;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = Math.random() * 26;        // mean ~5%
+  }
+});
+$("grain").style.backgroundImage = `url(${surfaceGrain.toDataURL()})`;
+
+// Blob: light cream speckle (~9%) so the black reads as printed ink
+const blobGrain = makeNoise(512, (d, i) => {
+  d[i] = 0xE4; d[i + 1] = 0xDF; d[i + 2] = 0xD5;
+  const r = Math.random();
+  let a = Math.pow(Math.random(), 3) * 0.2;       // mean ~0.05
+  if (r < 0.004) a = 0.3 + Math.random() * 0.25;  // occasional brighter speck
+  d[i + 3] = a * 255;
+});
+
+/* ===================================================================
+   Knobs (SVG) and fader
+   =================================================================== */
+function buildKnob(el) {
+  const d = el.offsetWidth, r = d / 2, rimW = 2.5, id = el.id;
+  el.innerHTML = `
+    <div class="shadow"></div>
+    <svg width="${d}" height="${d}" viewBox="0 0 ${d} ${d}">
+      <defs>
+        <radialGradient id="face-${id}" cx="0.32" cy="0.26" r="0.85">
+          <stop offset="0" stop-color="#E9E5DD"/>
+          <stop offset="1" stop-color="#D8D2C7"/>
+        </radialGradient>
+        <radialGradient id="bevel-${id}" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0.82" stop-color="#000" stop-opacity="0"/>
+          <stop offset="1" stop-color="#000" stop-opacity="0.10"/>
+        </radialGradient>
+      </defs>
+      <circle cx="${r}" cy="${r}" r="${r - rimW / 2}" fill="url(#face-${id})"/>
+      <circle cx="${r}" cy="${r}" r="${r - rimW}" fill="url(#bevel-${id})"/>
+      <circle class="rim" cx="${r}" cy="${r}" r="${r - rimW / 2}" fill="none" stroke-width="${rimW}"/>
+      <g class="ptr">
+        <line x1="${r}" y1="${r - r * 0.22}" x2="${r}" y2="${r - r * 0.88}"
+              stroke="#141414" stroke-width="2" stroke-linecap="round"/>
+      </g>
+    </svg>`;
+  return el.querySelector(".ptr");
+}
+
+/** Generic continuous control: drag / Shift-fine / wheel / dblclick / keyboard / readout. */
+function makeControl(key, el, opts) {
+  const readout = $("ro-" + key);
+  let fadeTimer = 0, hovering = false, dragging = false, kb = false;
+
+  const showReadout = () => { clearTimeout(fadeTimer); readout.classList.add("show"); };
+  const hideReadoutLater = () => {
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => {
+      if (!hovering && !dragging && !kb) readout.classList.remove("show");
+    }, 600);
+  };
+
+  function set(v) {
+    params[key] = clamp01(v);
+    const pct = Math.round(params[key] * 100);
+    readout.textContent = pct + "%";
+    el.setAttribute("aria-valuenow", pct);
+    el.setAttribute("aria-valuetext", pct + "%");
+    opts.render(params[key]);
+    audio.update();
+  }
+
+  let lastX = 0, lastY = 0;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    kb = false;
+    el.focus({ preventScroll: true });
+    el.setPointerCapture(e.pointerId);
+    dragging = true; el.classList.add("active"); showReadout();
+    lastX = e.clientX; lastY = e.clientY;
+    if (opts.onPress) opts.onPress(e, set);
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const s = ui.scale, fine = e.shiftKey ? 0.2 : 1;
+    const dx = (e.clientX - lastX) / s, dy = (e.clientY - lastY) / s;   // design px
+    lastX = e.clientX; lastY = e.clientY;
+    set(params[key] + opts.dragDelta(dx, dy) * fine);
+  });
+  const end = (e) => {
+    if (!dragging) return;
+    dragging = false; el.classList.remove("active");
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    hideReadoutLater();
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("pointerenter", () => { hovering = true; showReadout(); });
+  el.addEventListener("pointerleave", () => { hovering = false; hideReadoutLater(); });
+  el.addEventListener("dblclick", () => { set(DEFAULTS[key]); showReadout(); hideReadoutLater(); });
+  el.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const step = (e.shiftKey ? 0.2 : 1) * 0.01;
+    const dir = Math.sign(-e.deltaY || e.deltaX);
+    set(params[key] + dir * step);
+    showReadout(); hideReadoutLater();
+  }, { passive: false });
+  el.addEventListener("focus", () => { if (el.matches(":focus-visible")) { kb = true; showReadout(); } });
+  el.addEventListener("blur", () => { kb = false; hideReadoutLater(); });
+  el.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 0.002 : 0.01;
+    let v = params[key];
+    switch (e.key) {
+      case "ArrowUp": case "ArrowRight": v += step; break;
+      case "ArrowDown": case "ArrowLeft": v -= step; break;
+      case "PageUp": v += 0.1; break;
+      case "PageDown": v -= 0.1; break;
+      case "Home": v = 0; break;
+      case "End": v = 1; break;
+      case "Enter": case "Delete": case "Backspace": v = DEFAULTS[key]; break;
+      default: return;
+    }
+    e.preventDefault();
+    kb = true; set(v); showReadout();
+  });
+
+  return { set };
+}
+
+// knobs: rotation -135..+135 deg, 200 design px = full range (vertical + horizontal)
+function knobControl(key) {
+  const el = $(key), ptr = buildKnob(el), r = el.offsetWidth / 2;
+  return makeControl(key, el, {
+    dragDelta: (dx, dy) => (dx - dy) / 200,
+    render: (v) => ptr.setAttribute("transform", `rotate(${-135 + 270 * v} ${r} ${r})`),
+  });
+}
+
+// fader: track y 104..306; drag thumb (relative) or press track (jump)
+const TRACK_TOP = 104, TRACK_BOT = 306, TRACK_LEN = TRACK_BOT - TRACK_TOP;
+function faderControl(key) {
+  const el = $(key), thumb = el.querySelector(".thumb");
+  const top0 = TRACK_TOP - 88;  // track top inside .fader box
+  return makeControl(key, el, {
+    dragDelta: (dx, dy) => -dy / TRACK_LEN,
+    render: (v) => { thumb.style.top = (top0 + (1 - v) * TRACK_LEN) + "px"; },
+    onPress: (e, set) => {
+      if (e.target === thumb || e.shiftKey) return;          // grab thumb: relative drag
+      const rect = el.getBoundingClientRect();
+      const y = (e.clientY - rect.top) / ui.scale - top0;    // jump to click
+      set(1 - y / TRACK_LEN);
+    },
+  });
+}
+
+/* ===================================================================
+   Audio: synthesised demo loop -> crush chain -> analyser
+   =================================================================== */
+const CRUSHER_SRC = `
+class Crusher extends AudioWorkletProcessor {
+  static get parameterDescriptors() { return [{ name: "drive", defaultValue: 0.35, minValue: 0, maxValue: 1, automationRate: "k-rate" }]; }
+  constructor() { super(); this.held = [0, 0]; this.count = [0, 0]; }
+  process(inputs, outputs, p) {
+    crushBlock(inputs[0], outputs[0], p.drive[0], this.held, this.count);
+    return true;
+  }
+}
+registerProcessor("crusher", Crusher);
+`;
+// bit depth 16 -> 4 and sample hold 1 -> 16x as drive goes 0.5 -> 1 (identical in worklet and fallback)
+function crushBlock(input, output, drive, held, count) {
+  const amt = Math.max(0, (drive - 0.5) * 2);
+  const bits = 16 - 12 * amt, hold = 1 + 15 * amt;
+  const steps = Math.pow(2, bits - 1);
+  for (let ch = 0; ch < output.length; ch++) {
+    const x = input[ch] || input[0], y = output[ch];
+    if (!x) { y.fill(0); continue; }
+    let h = held[ch] || 0, c = count[ch] || 0;
+    for (let i = 0; i < y.length; i++) {
+      if (c <= 0) { h = Math.round(x[i] * steps) / steps; c += hold; }
+      c -= 1;
+      y[i] = h;
+    }
+    held[ch] = h; count[ch] = c;
+  }
+}
+
+const audio = {
+  ctx: null, playing: false, nodes: null, level: 0,
+  buf: null, timer: 0, step: 0, nextTime: 0,
+
+  async init() {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    this.ctx = ctx;
+    const n = {};
+    n.bus = ctx.createGain();
+    n.pre = ctx.createGain();
+    n.shaper = ctx.createWaveShaper();
+    // tanh soft clip; shaper input is pre-scaled by 1/K so gains up to +30 dB stay in range
+    const K = 32, curve = new Float32Array(8192);
+    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(K * (i / (curve.length - 1) * 2 - 1));
+    n.shaper.curve = curve; n.shaper.oversample = "2x";
+    n.K = K;
+    n.crush = await this.makeCrusher(ctx);
+    n.lp = ctx.createBiquadFilter(); n.lp.type = "lowpass"; n.lp.Q.value = 0.5;
+    n.shelf = ctx.createBiquadFilter(); n.shelf.type = "highshelf"; n.shelf.frequency.value = 2000;
+    n.comp = ctx.createGain();
+    n.wet = ctx.createGain(); n.dry = ctx.createGain();
+    n.out = ctx.createGain(); n.out.gain.value = 0.8;
+    n.an = ctx.createAnalyser(); n.an.fftSize = 1024;
+    n.anBuf = new Float32Array(n.an.fftSize);
+
+    n.bus.connect(n.pre).connect(n.shaper).connect(n.crush).connect(n.lp).connect(n.shelf).connect(n.comp);
+    n.comp.connect(n.wet).connect(n.out);
+    n.comp.connect(n.an);                       // level = RMS of wet signal
+    n.bus.connect(n.dry).connect(n.out);
+    n.out.connect(ctx.destination);
+    this.nodes = n;
+
+    // 1 s of white noise for drums
+    this.buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = this.buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.update(true);
+  },
+
+  async makeCrusher(ctx) {
+    const src = crushBlock.toString() + CRUSHER_SRC;
+    // Blob URL first; file:// pages (opaque origin) need a data: URL instead
+    const urls = [
+      () => URL.createObjectURL(new Blob([src], { type: "application/javascript" })),
+      () => "data:application/javascript," + encodeURIComponent(src),
+    ];
+    for (const makeUrl of urls) {
+      try {
+        await ctx.audioWorklet.addModule(makeUrl());
+        const node = new AudioWorkletNode(ctx, "crusher", { outputChannelCount: [2] });
+        node.isWorklet = true;
+        return node;
+      } catch (err) { /* try next */ }
+    }
+    // Fallback: ScriptProcessor running the same crush function
+    const sp = ctx.createScriptProcessor(1024, 2, 2), held = [0, 0], count = [0, 0];
+    sp.onaudioprocess = (e) => {
+      const ib = e.inputBuffer, ob = e.outputBuffer, ins = [], outs = [];
+      for (let c = 0; c < ob.numberOfChannels; c++) { ins.push(ib.getChannelData(Math.min(c, ib.numberOfChannels - 1))); outs.push(ob.getChannelData(c)); }
+      crushBlock(ins, outs, params.drive, held, count);
+    };
+    return sp;
+  },
+
+  /** Push parameter values into the graph (smoothed). */
+  update(immediate) {
+    const n = this.nodes; if (!n) return;
+    const t = this.ctx.currentTime, tc = immediate ? 0.001 : 0.02;
+    const { drive, tone, mix, bypass } = params;
+    const dB = (x) => Math.pow(10, x / 20);
+    n.pre.gain.setTargetAtTime(dB(30 * drive) / n.K, t, tc);
+    n.comp.gain.setTargetAtTime(dB(-15 * drive), t, tc);           // ~ -0.5 x drive dB, never boosts
+    if (n.crush.isWorklet) n.crush.parameters.get("drive").setTargetAtTime(drive, t, tc);
+    // tone: 0 dark (LP ~1.2 kHz) .. 0.5 flat .. 1 bright (+6 dB shelf >2 kHz)
+    const lpHz = tone < 0.5 ? 1200 * Math.pow(18000 / 1200, tone * 2) : 20000;
+    n.lp.frequency.setTargetAtTime(Math.min(lpHz, this.ctx.sampleRate * 0.45), t, tc);
+    n.shelf.gain.setTargetAtTime(tone > 0.5 ? (tone - 0.5) * 12 : 0, t, tc);
+    // equal-power dry/wet; bypass = dry only
+    const wet = bypass ? 0 : Math.sin(mix * Math.PI / 2);
+    const dry = bypass ? 1 : Math.cos(mix * Math.PI / 2);
+    n.wet.gain.setTargetAtTime(wet, t, tc);
+    n.dry.gain.setTargetAtTime(dry, t, tc);
+  },
+
+  async toggle() {
+    if (!this.ctx) await this.init();
+    if (this.playing) {
+      this.playing = false; clearInterval(this.timer);
+      this.nodes.bus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+    } else {
+      await this.ctx.resume();
+      this.playing = true;
+      this.nodes.bus.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.nodes.bus.gain.setValueAtTime(1, this.ctx.currentTime);
+      this.step = 0; this.nextTime = this.ctx.currentTime + 0.06;
+      this.timer = setInterval(() => this.schedule(), 25);
+    }
+    const label = this.playing ? "stop demo" : "play demo";
+    $("dot").setAttribute("aria-label", label); $("dot").title = label;
+    $("st-demo").textContent = this.playing ? "on" : "off";
+  },
+
+  /** Read RMS of the wet signal, x3, clamped 0..1. */
+  rms() {
+    const n = this.nodes;
+    if (!n || !this.playing) return 0;
+    n.an.getFloatTimeDomainData(n.anBuf);
+    let s = 0; for (let i = 0; i < n.anBuf.length; i++) s += n.anBuf[i] * n.anBuf[i];
+    return Math.min(1, Math.sqrt(s / n.anBuf.length) * 3);
+  },
+
+  // ---- demo loop: 92 bpm, 2 bars of 16ths ----
+  schedule() {
+    const spb = 60 / 92 / 4;
+    while (this.nextTime < this.ctx.currentTime + 0.12) {
+      this.playStep(this.step % 32, this.nextTime, spb);
+      this.nextTime += spb; this.step++;
+    }
+  },
+  playStep(s, t, spb) {
+    const KICK = [0, 10, 16, 19, 26], SNARE = [8, 24], OPEN = [14, 30];
+    const BASS = { 0: 33, 3: 33, 6: 36, 10: 33, 14: 31, 16: 29, 19: 29, 22: 31, 26: 33, 29: 40 };
+    if (KICK.includes(s)) this.kick(t);
+    if (SNARE.includes(s)) this.snare(t);
+    if (s % 2 === 0 || s === 27) this.hat(t, OPEN.includes(s) ? 0.18 : 0.04, s % 4 === 2 ? 0.22 : 0.12);
+    if (BASS[s] !== undefined) this.bass(t, BASS[s], spb * 2.2);
+  },
+  env(t, peak, dec) {
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    g.connect(this.nodes.bus);
+    return g;
+  },
+  noise(t, dur) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.buf; src.start(t, Math.random() * 0.5); src.stop(t + dur);
+    return src;
+  },
+  kick(t) {
+    const o = this.ctx.createOscillator(), g = this.env(t, 0.9, 0.38);
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(44, t + 0.12);
+    o.connect(g); o.start(t); o.stop(t + 0.4);
+  },
+  snare(t) {
+    const bp = this.ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1800; bp.Q.value = 0.7;
+    this.noise(t, 0.22).connect(bp).connect(this.env(t, 0.5, 0.2));
+    const o = this.ctx.createOscillator(); o.type = "triangle"; o.frequency.value = 185;
+    o.connect(this.env(t, 0.3, 0.09)); o.start(t); o.stop(t + 0.1);
+  },
+  hat(t, dec, amp) {
+    const hp = this.ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 7000;
+    this.noise(t, dec + 0.02).connect(hp).connect(this.env(t, amp, dec));
+  },
+  bass(t, midi, dur) {
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    const o = this.ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f;
+    const sub = this.ctx.createOscillator(); sub.frequency.value = f;
+    const lp = this.ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 4;
+    lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(160, t + dur);
+    const g = this.env(t, 0.32, dur);
+    o.connect(lp); sub.connect(lp); lp.connect(g);
+    o.start(t); sub.start(t); o.stop(t + dur + 0.02); sub.stop(t + dur + 0.02);
+  },
+};
+
+/* ===================================================================
+   Blob: Catmull-Rom outline, animation, crush quantize
+   =================================================================== */
+const blob = {
+  canvas: $("blob"), ctx: null, pattern: null, path: null,
+  base: BLOB_POINTS.map(([u, v]) => [REGION.x + u * REGION.w, REGION.y + v * REGION.h]),
+  centroid: null,
+  // smoothed display state
+  level: 0, drive: params.drive, tone: params.tone, react: 1,
+
+  init() {
+    this.ctx = this.canvas.getContext("2d");
+    const n = this.base.length;
+    this.centroid = this.base.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]);
+  },
+  resize() {
+    const k = ui.scale * ui.dpr;
+    this.canvas.width = Math.round(CANVAS_BOX.w * k);
+    this.canvas.height = Math.round(CANVAS_BOX.h * k);
+    this.pattern = this.ctx.createPattern(blobGrain, "repeat");
+  },
+
+  frame(t, dt) {
+    // follow targets: level attack 40 ms / release 250 ms, others ~80 ms
+    const lvl = params.bypass ? 0 : audio.rms();
+    const tauL = lvl > this.level ? 0.04 : 0.25;
+    this.level += (lvl - this.level) * (1 - Math.exp(-dt / tauL));
+    const a80 = 1 - Math.exp(-dt / 0.08);
+    this.drive += (params.drive - this.drive) * a80;
+    this.tone += (params.tone - this.tone) * a80;
+    this.react += ((params.bypass ? 0 : 1) - this.react) * (1 - Math.exp(-dt / 0.25));
+    this.draw(ui.animations ? t : 0);
+  },
+
+  draw(t) {
+    const { ctx, base, centroid: c } = this;
+    const R = this.react, level = this.level * R, drive = this.drive * R;
+    const energy = 0.25 * drive + 0.75 * level;
+    const anim = ui.animations ? 1 : 0;
+    const breathe = anim * 0.008 * Math.sin(2 * Math.PI * 0.35 * t) * R;
+
+    // displaced control points
+    const P = base.map((p, i) => {
+      const s = 1 + anim * (0.025 * level
+        + energy * 0.045 * Math.sin(t * (0.55 + 0.11 * i) + 1.7 * i)
+        + level * 0.03 * Math.sin(t * 2.3 + 2.9 * i)) + breathe;
+      return [c[0] + (p[0] - c[0]) * s, c[1] + (p[1] - c[1]) * s];
+    });
+
+    // closed uniform Catmull-Rom (tension 0.5), 16 samples per segment
+    const q = drive > 0.5 ? 1 + 2 * (drive - 0.5) * 2 : 0;
+    const path = new Path2D(), n = P.length, SUB = 16;
+    for (let i = 0; i < n; i++) {
+      const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+      for (let j = 0; j < SUB; j++) {
+        const u = j / SUB, u2 = u * u, u3 = u2 * u;
+        let x = 0.5 * (2 * p1[0] + (p2[0] - p0[0]) * u + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * u2 + (3 * p1[0] - p0[0] - 3 * p2[0] + p3[0]) * u3);
+        let y = 0.5 * (2 * p1[1] + (p2[1] - p0[1]) * u + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * u2 + (3 * p1[1] - p0[1] - 3 * p2[1] + p3[1]) * u3);
+        if (q) { x = Math.round(x / q) * q; y = Math.round(y / q) * q; }   // crush look
+        if (i === 0 && j === 0) path.moveTo(x, y); else path.lineTo(x, y);
+      }
+    }
+    path.closePath();
+    this.path = path;
+
+    const k = ui.scale * ui.dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(k, 0, 0, k, -CANVAS_BOX.x * k, -CANVAS_BOX.y * k);
+    ctx.fillStyle = "#141414";
+    ctx.fill(path);
+    // speckle in device pixels, clipped to the shape; dark tone = softer speckle
+    ctx.save();
+    ctx.clip(path);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = Math.min(1, 0.6 + 0.5 * this.tone);
+    ctx.fillStyle = this.pattern;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.restore();
+  },
+
+  /** Hit-test client coordinates against the current outline. */
+  hit(clientX, clientY) {
+    if (!this.path) return false;
+    const r = this.canvas.getBoundingClientRect();
+    const x = (clientX - r.left) / ui.scale + CANVAS_BOX.x, y = (clientY - r.top) / ui.scale + CANVAS_BOX.y;
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return this.ctx.isPointInPath(this.path, x, y);
+  },
+};
+
+/* ===================================================================
+   Header buttons, menu, footer
+   =================================================================== */
+function setBypass(on) {
+  params.bypass = on;
+  plugin.classList.toggle("bypassed", on);
+  $("btn-power").setAttribute("aria-pressed", String(on));
+  audio.update();
+}
+
+const menu = $("menu"), btnMenu = $("btn-menu");
+function openMenu(open) {
+  menu.classList.toggle("open", open);
+  btnMenu.setAttribute("aria-expanded", String(open));
+  if (open) menu.querySelector("button").focus({ preventScroll: true });
+  else $("about").classList.remove("show");
+}
+
+function wireChrome(controls) {
+  $("btn-power").addEventListener("click", () => setBypass(!params.bypass));
+  btnMenu.addEventListener("click", (e) => { e.stopPropagation(); openMenu(!menu.classList.contains("open")); });
+  $("btn-window").addEventListener("click", () => {
+    ui.sizeMode = ui.sizeMode === 1 ? 1.5 : 1;
+    $("btn-window").setAttribute("aria-pressed", String(ui.sizeMode !== 1));
+    layout();
+  });
+
+  menu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const b = e.target.closest("button"); if (!b) return;
+    switch (b.dataset.act) {
+      case "demo": audio.toggle(); break;
+      case "reset":
+        for (const k in DEFAULTS) controls[k].set(DEFAULTS[k]);
+        setBypass(false); openMenu(false); break;
+      case "anim":
+        ui.animations = !ui.animations;
+        $("st-anim").textContent = ui.animations ? "on" : "off"; break;
+      case "about": $("about").classList.toggle("show"); break;
+    }
+  });
+  menu.addEventListener("keydown", (e) => {
+    const items = [...menu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { openMenu(false); btnMenu.focus(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  });
+  document.addEventListener("click", () => openMenu(false));
+
+  // demo: status dot or a click on the blob
+  $("dot").addEventListener("click", (e) => { e.stopPropagation(); audio.toggle(); });
+  plugin.addEventListener("click", (e) => {
+    if ((e.target === plugin) && blob.hit(e.clientX, e.clientY)) audio.toggle();
+  });
+  plugin.addEventListener("pointermove", (e) => {
+    plugin.style.cursor = e.target === plugin && blob.hit(e.clientX, e.clientY) ? "pointer" : "";
+  });
+}
+
+/* ===================================================================
+   Boot + render loop
+   =================================================================== */
+blob.init();
+const controls = { drive: knobControl("drive"), tone: knobControl("tone"), mix: faderControl("mix") };
+for (const k in DEFAULTS) controls[k].set(DEFAULTS[k]);
+wireChrome(controls);
+layout();
+addEventListener("resize", layout);
+// devicePixelRatio changes (zoom / moving between screens)
+(function watchDpr() {
+  const mq = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  mq.addEventListener("change", () => { layout(); watchDpr(); }, { once: true });
+})();
+
+const dot = $("dot");
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const t = now / 1000;
+  blob.frame(t, dt);
+  // status dot: subtle pulse 0.6..1 with signal, solid when idle
+  const pulse = ui.animations ? Math.min(1, blob.level * 1.5) * (0.5 + 0.5 * Math.sin(t * 2 * Math.PI * 1.5)) : 0;
+  dot.style.opacity = (1 - 0.4 * pulse).toFixed(3);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

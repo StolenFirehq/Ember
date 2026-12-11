@@ -33,4 +33,6 @@ if(STOLENFIRE_BUILD_TESTS)
 endif()
 
 add_subdirectory(shared/StolenFireUI)
+add_subdirectory(shared/OddlyUI)
 add_subdirectory(plugins/Ember)
+add_subdirectory(plugins/Crush)
